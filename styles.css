@@ -4,13 +4,17 @@
 	container-type: inline-size;
 }
 
-/* Leave the native leading margin intact and extend the trailing edge into the pane. */
+/* The scroll area spans both gutters. Padding keeps an untouched table aligned with the text. */
 .markdown-source-view.mod-cm6 .cm-content > .cm-table-widget:has(> .table-wrapper > .mosaic-tl-table) {
-	margin-inline-end: calc(min(0px, 50% - 50cqw) - var(--size-4-4)) !important;
+	--mosaic-tl-gutter: max(0px, 50cqw - 50%);
+	margin-inline: calc(0px - var(--mosaic-tl-gutter) - var(--size-4-4)) !important;
+	padding-inline-start: calc(var(--table-drag-handle-size) + max(0px, var(--mosaic-tl-gutter) + var(--mosaic-tl-start-offset, 0px)));
 }
 
 .markdown-reading-view .markdown-preview-sizer > .el-table:has(> .mosaic-tl-table) {
-	margin-inline-end: min(0px, 50% - 50cqw);
+	--mosaic-tl-gutter: max(0px, 50cqw - 50%);
+	margin-inline: calc(0px - var(--mosaic-tl-gutter));
+	padding-inline-start: max(0px, var(--mosaic-tl-gutter) + var(--mosaic-tl-start-offset, 0px));
 }
 
 .markdown-source-view.mod-cm6 .cm-content > .cm-table-widget:has(> .table-wrapper > .mosaic-tl-centered),
@@ -19,6 +23,7 @@
 	width: 100cqw;
 	max-width: none;
 	margin-inline: calc(50% - 50cqw) !important;
+	--mosaic-tl-gutter: 0px;
 }
 
 .markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper:has(> .mosaic-tl-table) {
@@ -60,19 +65,33 @@
 	margin-inline: auto;
 }
 
-/* Transparent hit targets keep resizing and the alignment menu on both borders. */
 .mosaic-tl-table-grip {
 	position: absolute;
-	inset-block: 0;
-	width: 8px;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 12px;
+	border-radius: 4px;
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font: 12px/1 var(--font-interface);
 	z-index: 5;
 	cursor: ew-resize;
 	touch-action: none;
 	user-select: none;
 }
 
-.mosaic-tl-table-grip[data-side="start"] { inset-inline-start: 0; }
-.mosaic-tl-table-grip[data-side="end"] { inset-inline-end: 0; }
+.mosaic-tl-table-grip::before {
+	content: "↔";
+}
+
+.mosaic-tl-table-grip:hover,
+.mosaic-tl-table-grip:active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
 
 .mosaic-tl-grip {
 	position: absolute;
@@ -83,6 +102,11 @@
 	cursor: col-resize;
 	touch-action: none;
 	user-select: none;
+}
+
+.mosaic-tl-grip[data-boundary="0"] {
+	inset-inline-start: -4px;
+	inset-inline-end: auto;
 }
 
 .mosaic-tl-grip:hover {

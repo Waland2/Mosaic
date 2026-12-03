@@ -7,6 +7,7 @@ interface Layout {
 	widths: number[];
 	merges: Bounds[];
 	tableWidth?: number;
+	startOffset?: number; // Logical distance from the note's text margin.
 	centered?: boolean;
 	tableOffset?: number; // Legacy free-position offset.
 }
@@ -76,16 +77,21 @@ function writeWidths(table: HTMLTableElement, widths: number[]) {
 	table.style.setProperty("--mosaic-tl-min", MIN * widths.length + "px");
 }
 
-function setTableLayout(table: HTMLTableElement, { tableWidth: width, centered }: Pick<Layout, "tableWidth" | "centered"> = {}) {
+function setTableLayout(table: HTMLTableElement, { tableWidth: width, centered, startOffset }: Pick<Layout, "tableWidth" | "centered" | "startOffset"> = {}) {
 	const target = table.matches(TABLE) ? table.parentElement! : table;
 	if (width !== undefined && Number.isFinite(width) && width > 0) target.style.setProperty("--mosaic-tl-table-width", width + "px");
 	else target.style.removeProperty("--mosaic-tl-table-width");
+	const scroller = target.parentElement;
+	if (scroller?.matches(".cm-table-widget, .el-table")) {
+		if (!centered && startOffset && Number.isFinite(startOffset)) scroller.style.setProperty("--mosaic-tl-start-offset", startOffset + "px");
+		else scroller.style.removeProperty("--mosaic-tl-start-offset");
+	}
 	table.classList.toggle("mosaic-tl-centered", centered === true);
 }
 
 function clearTable(table: HTMLTableElement) {
 	setTableLayout(table);
-	if (table.matches(TABLE)) table.parentElement!.querySelectorAll(":scope > .mosaic-tl-table-grip").forEach(edge => edge.remove());
+	if (table.matches(TABLE)) table.parentElement!.querySelector(":scope > .mosaic-tl-table-grip")?.remove();
 	table.querySelector(":scope > colgroup.mosaic-tl-columns")?.remove();
 	for (const cell of Array.from(table.querySelectorAll(".mosaic-tl-anchor, .mosaic-tl-covered"))) {
 		if (cell.closest("table") !== table) continue;
@@ -102,6 +108,15 @@ function clearTable(table: HTMLTableElement) {
 	if (table.matches(TABLE)) table.parentElement!.style.removeProperty("--mosaic-tl-wrapper-min");
 	table.classList.remove("mosaic-tl-table");
 	table.style.removeProperty("--mosaic-tl-min");
+}
+
+function addColumnGrip(cell: HTMLTableCellElement, boundary: number) {
+	const grip = cell.ownerDocument.createElement("span");
+	grip.className = "mosaic-tl-grip";
+	grip.contentEditable = "false";
+	grip.title = "Drag to resize the column";
+	grip.dataset.boundary = String(boundary);
+	cell.append(grip);
 }
 
 function applyTable(table: HTMLTableElement, data: Layout, editable: boolean) {
@@ -133,24 +148,16 @@ function applyTable(table: HTMLTableElement, data: Layout, editable: boolean) {
 	}
 	if (!editable) return;
 	table.parentElement!.style.setProperty("--mosaic-tl-wrapper-min", MIN * count + "px");
-	for (const side of ["start", "end"]) {
-		const edge = table.ownerDocument.createElement("span");
-		edge.className = "mosaic-tl-table-grip";
-		edge.dataset.side = side;
-		edge.contentEditable = "false";
-		edge.title = "Drag to resize the table. Right-click for alignment. Double-click to restore full width.";
-		table.parentElement!.append(edge);
-	}
+	const tableGrip = table.ownerDocument.createElement("span");
+	tableGrip.className = "mosaic-tl-table-grip";
+	tableGrip.contentEditable = "false";
+	tableGrip.title = "Drag to resize the table. Right-click for alignment. Double-click to restore full width.";
+	table.parentElement!.append(tableGrip);
 	for (const row of Array.from(table.rows)) {
 		for (const cell of Array.from(row.cells)) {
-			const boundary = cell.cellIndex + cell.colSpan;
-			if (cell.classList.contains("mosaic-tl-covered") || boundary >= count) continue;
-			const grip = table.ownerDocument.createElement("span");
-			grip.className = "mosaic-tl-grip";
-			grip.contentEditable = "false";
-			grip.title = "Drag to resize the column";
-			grip.dataset.boundary = String(boundary);
-			cell.append(grip);
+			if (cell.classList.contains("mosaic-tl-covered")) continue;
+			if (cell.cellIndex === 0) addColumnGrip(cell, 0);
+			addColumnGrip(cell, cell.cellIndex + cell.colSpan);
 		}
 	}
 }
@@ -180,7 +187,7 @@ class TableEditor {
 		this.win = view.dom.ownerDocument.defaultView!;
 		this.onDown = this.onDown.bind(this);
 		this.onDoubleClick = event => {
-			const table = this.edgeTable(event);
+			const table = this.tableForGrip(event);
 			if (!table) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -188,11 +195,12 @@ class TableEditor {
 			const current = line && readLayout(line.text);
 			if (current?.tableWidth) {
 				delete current.tableWidth;
+				delete current.startOffset;
 				this.save(table, current);
 			}
 		};
 		this.onContextMenu = event => {
-			const table = this.edgeTable(event);
+			const table = this.tableForGrip(event);
 			if (!table) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -208,6 +216,7 @@ class TableEditor {
 					delete current.centered;
 				} else {
 					current.centered = true;
+					delete current.startOffset;
 				}
 				this.save(table, current);
 			}));
@@ -264,15 +273,15 @@ class TableEditor {
 		this.view.dispatch({ changes: { from: line.from + edit.from, to: line.from + edit.to, insert: edit.insert }, userEvent: "input.table-layout" });
 	}
 
-	edgeTable(event: MouseEvent) {
-		const edge = (event.target as Element | null)?.closest(".mosaic-tl-table-grip");
-		const table = edge?.parentElement?.querySelector<HTMLTableElement>(":scope > table.table-editor");
+	tableForGrip(event: MouseEvent) {
+		const grip = (event.target as Element | null)?.closest(".mosaic-tl-table-grip");
+		const table = grip?.parentElement?.querySelector<HTMLTableElement>(":scope > table.table-editor");
 		return table && this.cache.has(table) ? table : null;
 	}
 
 	onDown(event: PointerEvent) {
 		if (event.button !== 0 || !event.isPrimary) return;
-		const whole = this.edgeTable(event);
+		const whole = this.tableForGrip(event);
 		if (whole) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -293,7 +302,7 @@ class TableEditor {
 		event.stopImmediatePropagation();
 		if (grip) {
 			this.clearSelection();
-			this.resize(event, table, Number(grip.dataset.boundary));
+			this.resize(event, table, Number(grip.dataset.boundary), data);
 			return;
 		}
 		const r = (cell.parentElement as HTMLTableRowElement).rowIndex, c = cell.cellIndex;
@@ -330,35 +339,30 @@ class TableEditor {
 		if (!original) return;
 		const start = table.getBoundingClientRect().width;
 		const minimum = MIN * table.rows[0].cells.length;
-		const atStart = (event.target as HTMLElement).dataset.side === "start";
 		const centered = original.centered === true;
-		const wrapper = table.parentElement!;
-		const restore = () => {
-			wrapper.style.removeProperty("--mosaic-tl-drag-shift");
-			setTableLayout(table, original);
-		};
 		let width = start;
 		this.trackDrag(event, table, dx => {
-			const change = (atStart ? -dx : dx) * (centered ? 2 : 1);
-			width = Math.max(minimum, Math.round(start + change));
-			if (atStart && !centered) wrapper.style.setProperty("--mosaic-tl-drag-shift", (start - width) + "px");
-			setTableLayout(table, { tableWidth: width, centered });
+			width = Math.max(minimum, Math.round(start + dx * (centered ? 2 : 1)));
+			setTableLayout(table, { ...original, tableWidth: width });
 		}, current => {
-			wrapper.style.removeProperty("--mosaic-tl-drag-shift");
 			if (Math.abs(width - start) < 0.51) {
 				setTableLayout(table, original);
 				return;
 			}
 			current.tableWidth = width;
 			this.save(table, current);
-		}, restore);
+		}, () => setTableLayout(table, original));
 	}
 
-	resize(event: PointerEvent, table: HTMLTableElement, boundary: number) {
+	resize(event: PointerEvent, table: HTMLTableElement, boundary: number, original: Layout) {
 		this.cancelDrag?.();
 		const group = table.querySelector(":scope > .mosaic-tl-columns");
 		if (!group) return;
 		const start = Array.from(group.children, col => col.getBoundingClientRect().width);
+		if (boundary === 0 || boundary === start.length) {
+			this.resizeOuterColumn(event, table, boundary === 0, start, original);
+			return;
+		}
 		const left = boundary - 1, right = boundary;
 		const min = Math.min(MIN, start[left], start[right]);
 		const widths = start.slice();
@@ -374,15 +378,67 @@ class TableEditor {
 		}, () => writeWidths(table, start));
 	}
 
+	resizeOuterColumn(event: PointerEvent, table: HTMLTableElement, atStart: boolean, start: number[], original: Layout) {
+		const index = atStart ? 0 : start.length - 1;
+		const tableWidth = table.getBoundingClientRect().width;
+		const minimumChange = Math.min(0, Math.max(MIN - start[index], MIN * start.length - tableWidth));
+		const widths = start.slice();
+		const wrapper = table.parentElement!;
+		let offset = original.startOffset && Number.isFinite(original.startOffset) ? original.startOffset : 0;
+		if (atStart && offset < 0) {
+			// A narrower pane may already have folded part of the saved offset into scrollable overflow.
+			const widgetStyle = this.win.getComputedStyle(wrapper.parentElement!);
+			const gutterStart = parseFloat(widgetStyle.marginInlineStart) + parseFloat(widgetStyle.paddingInlineEnd);
+			if (Number.isFinite(gutterStart)) offset = Math.max(offset, Math.min(0, gutterStart));
+		}
+		const restore = () => {
+			wrapper.style.removeProperty("--mosaic-tl-drag-shift");
+			setTableLayout(table, original);
+			writeWidths(table, start);
+		};
+		let change = 0;
+		this.trackDrag(event, table, dx => {
+			change = Math.max(minimumChange, atStart ? -dx : dx);
+			widths[index] = start[index] + change;
+			setTableLayout(table, { ...original, tableWidth: tableWidth + change, startOffset: atStart ? offset - change : offset });
+			writeWidths(table, widths);
+			if (original.centered) {
+				const margin = parseFloat(this.win.getComputedStyle(wrapper).marginInlineStart) || 0;
+				const shift = Math.max(-margin, (atStart ? -change : change) / 2);
+				wrapper.style.setProperty("--mosaic-tl-drag-shift", shift + "px");
+			}
+		}, current => {
+			if (change === 0) {
+				restore();
+				return;
+			}
+			wrapper.style.removeProperty("--mosaic-tl-drag-shift");
+			current.widths = widths;
+			current.tableWidth = tableWidth + change;
+			if (atStart && !current.centered) current.startOffset = offset - change;
+			this.save(table, current);
+		}, restore, atStart);
+	}
+
 	trackDrag(event: PointerEvent, table: HTMLTableElement, preview: (dx: number) => void,
-		commit: (data: Layout) => void, restore: () => void) {
+		commit: (data: Layout) => void, restore: () => void, anchorEnd = false) {
 		const direction = this.win.getComputedStyle(table).direction === "rtl" ? -1 : 1;
 		const widget = table.closest(".cm-table-widget");
 		if (!widget) return;
 		const startScroll = widget.scrollLeft;
+		const endEdge = () => table.getBoundingClientRect()[direction === 1 ? "right" : "left"];
+		const initialEnd = anchorEnd ? endEdge() : 0;
+		let anchorScroll = 0;
 		const move = (e: PointerEvent) => {
 			if (e.pointerId !== event.pointerId) return;
-			preview(direction * (e.clientX - event.clientX + widget.scrollLeft - startScroll));
+			const userScroll = widget.scrollLeft - startScroll - anchorScroll;
+			preview(direction * (e.clientX - event.clientX + userScroll));
+			if (anchorEnd) {
+				// Keep the opposite border still when a growing first column runs out of visible gutter.
+				const before = widget.scrollLeft;
+				widget.scrollLeft += endEdge() - initialEnd + userScroll;
+				anchorScroll += widget.scrollLeft - before;
+			}
 		};
 		const cleanup = () => {
 			this.win.removeEventListener("pointermove", move, true);
@@ -391,15 +447,19 @@ class TableEditor {
 			this.win.removeEventListener("blur", cancel);
 			this.cancelDrag = null;
 		};
-		const cancel = () => { cleanup(); restore(); };
+		const cancel = () => {
+			cleanup();
+			restore();
+			if (anchorEnd) widget.scrollLeft = startScroll;
+		};
 		const finish = (e: PointerEvent) => {
 			if (e.pointerId !== event.pointerId) return;
 			move(e);
-			cleanup();
 			const line = headerAt(this.view, table);
 			const current = line && readLayout(line.text);
-			if (current) commit(current);
-			else restore();
+			if (!current) { cancel(); return; }
+			cleanup();
+			commit(current);
 		};
 		this.cancelDrag = cancel;
 		this.win.addEventListener("pointermove", move, true);

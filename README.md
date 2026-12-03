@@ -36,13 +36,14 @@ Mosaic is an [Obsidian](https://obsidian.md/) plugin that converts text selectio
 
 In Obsidian 1.5 or later, turn on **Settings → Mosaic → Enhanced Markdown tables**. The setting is off by default. If you previously used the standalone Native Table Layout plugin, disable it before enabling the Mosaic setting. Existing table layouts carry over.
 
-In Live Preview, tables can extend beyond the note's text width. Use the following controls:
+Tables can extend into either margin of the note. Live Preview and Reading view both remember where you placed the first column's outer edge. Use horizontal scrolling for tables wider than the pane.
 
 | Action | Gesture |
 | --- | --- |
-| Resize a column | Drag the border between two columns. |
-| Resize the whole table | Drag either outer border. Double-click it to restore full width. |
-| Center a table | Right-click either outer border and toggle **Center table**. Turning it off restores Obsidian's alignment. |
+| Resize the first or last column independently | Drag its outer border. The table grows or shrinks by the same amount. |
+| Adjust adjacent columns | Drag their shared border to transfer width from one column to the other. |
+| Resize the whole table | Drag the ↔ handle in the bottom corner. Double-click it to restore full width. |
+| Center a table | Right-click the ↔ handle and toggle **Center table**. Turning it off restores Obsidian's alignment. |
 | Merge cells | Alt-click (Option-click on macOS) two opposite corners of a rectangle. Press Escape to cancel. |
 | Split a merged cell | Alt-click or Option-click the merged cell. |
 
