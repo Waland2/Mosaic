@@ -1,6 +1,6 @@
 # Mosaic
 
-Mosaic is an [Obsidian](https://obsidian.md/) plugin that converts text selections into Markdown tables and provides commands to encrypt or decrypt files and folders with a passphrase.
+Mosaic is an [Obsidian](https://obsidian.md/) plugin that converts text selections into Markdown tables, exports notes to PDF, and encrypts or decrypts files and folders with a passphrase.
 
 
 ## Installation
@@ -27,10 +27,17 @@ Mosaic is an [Obsidian](https://obsidian.md/) plugin that converts text selectio
 
 * **Insert Table from Selection** - transform selected text into a Markdown table.
 * **Insert Numbered Table from Selection** - same as above, but automatically adds a row number column.
+* **Convert File to PDF** - export a Markdown note using Obsidian's PDF dialog.
 * **Encrypt File by Key** - encrypt the current file with a passphrase.
 * **Decrypt File by Key** - decrypt an encrypted file with the same passphrase.
 * **Encrypt Folder by Key** - encrypt all supported text files inside a chosen folder (skips already encrypted).
 * **Decrypt Folder by Key** - decrypt all supported text files inside a chosen folder (skips files that are not encrypted or cannot be decrypted).
+
+### Export a note to PDF
+
+Open a Markdown note and run **Mosaic: Convert File to PDF** from the command palette, or right-click a Markdown file in the file explorer and choose **Convert File to PDF**. Choose the page settings and save the PDF. The original note stays in your vault.
+
+This command requires a version of Obsidian with PDF export. Decrypt encrypted notes first. With **Enhanced Markdown tables** enabled, the export keeps merged cells and column proportions in top-level Markdown tables and fits wide tables to the page.
 
 ### Enhanced Markdown tables
 

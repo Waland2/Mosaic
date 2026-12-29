@@ -60,7 +60,18 @@
 	width: var(--mosaic-tl-table-width, 100%);
 }
 
+/* Fit saved column proportions to the printable area, even for wide tables. */
+.print table.mosaic-tl-table {
+	width: min(100%, var(--mosaic-tl-table-width, 100%));
+	min-width: 0;
+}
+
+.print table.mosaic-tl-table tr {
+	break-inside: avoid;
+}
+
 .markdown-source-view.mod-cm6 .cm-table-widget > .table-wrapper:has(> .mosaic-tl-centered),
+.print table.mosaic-tl-centered,
 .markdown-reading-view table.mosaic-tl-centered {
 	margin-inline: auto;
 }

@@ -1,4 +1,4 @@
-import { MarkdownRenderChild, Menu, Notice, Plugin } from "obsidian";
+import { MarkdownRenderChild, Menu, Notice, Plugin, TFile } from "obsidian";
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 
 type Bounds = [number, number, number, number];
@@ -481,6 +481,25 @@ class TableEditor {
 	}
 }
 
+// PDF export renders the whole note at once and getSectionInfo returns null.
+// Only match top-level Markdown tables, never tables inside embeds or code blocks.
+async function applyPrintLayouts(plugin: Plugin, el: HTMLElement, sourcePath: string) {
+	const tables = el.querySelectorAll<HTMLTableElement>(":scope > div > table");
+	if (!tables.length) return;
+	const file = plugin.app.vault.getAbstractFileByPath(sourcePath);
+	if (!(file instanceof TFile)) return;
+	const sections = plugin.app.metadataCache.getFileCache(file)?.sections?.filter(s => s.type === "table");
+	if (sections?.length !== tables.length) return;
+
+	const lines = (await plugin.app.vault.cachedRead(file)).split(/\r?\n/);
+	tables.forEach((table, index) => {
+		const line = sections[index].position.start.line;
+		if (!MARK.test(lines[line]) || !DIVIDER.test(lines[line + 1])) return;
+		const layout = readLayout(lines[line]);
+		if (layout) applyTable(table, layout, false);
+	});
+}
+
 // Keep one render child per native preview table so open reading views and embeds
 // can respond to the setting without reopening the file or rewriting Markdown.
 export function registerTableLayout(plugin: Plugin, enabled: boolean) {
@@ -490,6 +509,9 @@ export function registerTableLayout(plugin: Plugin, enabled: boolean) {
 
 	const previews = new Map<HTMLTableElement, Layout>();
 	plugin.registerMarkdownPostProcessor((el, ctx) => {
+		if (enabled && el.matches(".print > .markdown-preview-view")) {
+			return applyPrintLayouts(plugin, el, ctx.sourcePath);
+		}
 		const table = el.querySelector<HTMLTableElement>(":scope > table");
 		if (!table || table.closest(".cm-table-widget")) return;
 		const section = ctx.getSectionInfo(table);

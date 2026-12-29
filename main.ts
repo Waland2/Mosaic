@@ -3,6 +3,7 @@ import { arrayToMarkdownTable, decryptText, encryptText, looksLikeEncryptedPaylo
 import { HelloPluginSettings, DEFAULT_SETTINGS } from "./settings";
 import { FolderPickerModal, PassphraseModal } from "modals";
 import { TEXT_EXTS } from "./constants";
+import { registerPdfExport } from "./pdf-export";
 
 import { registerTableLayout } from "./table-layout";
 
@@ -42,6 +43,8 @@ export default class MosaicPlugin extends Plugin {
         });
 
         this.addSettingTab(new MosaicSettingTab(this.app, this));
+        registerPdfExport(this);
+
         this.addCommand({
             id: "encrypt-file-by-key",
             name: "Encrypt File by Key",
